@@ -1,7 +1,7 @@
 # Istruzioni di ripristino contesto per l'assistente
 ## Extensions Ciglia Verbania
 
-Questo documento è il manuale di continuità del progetto. Se l'assistente perde la memoria della conversazione, deve leggerlo prima di modificare codice, database, orari o pubblicazione. È una fotografia dello stato noto al **31 ottobre 2026**; prima di agire verificare sempre lo stato effettivo di GitHub e Supabase, perché questo file può diventare storico.
+Questo documento è il manuale di continuità del progetto. Se l'assistente perde la memoria della conversazione, deve leggerlo prima di modificare codice, database, orari o pubblicazione. È una fotografia dello stato verificato al **18 dicembre 2026**; prima di agire verificare sempre lo stato effettivo di GitHub e Supabase.
 
 ---
 
@@ -77,22 +77,7 @@ I prezzi sono salvati in centesimi (`price_cents`). La durata è `duration_minut
 
 ## 5. Disponibilità già inserite
 
-È stata registrata una disponibilità per una data, **solo per lunedì 2 novembre 2026**, nel fuso `Europe/Rome`:
-
-| Data | Inizio | Fine prevista |
-|---|---:|---:|
-| 2026-11-02 | 10:30 | 12:30 |
-| 2026-11-02 | 14:00 | 16:00 |
-| 2026-11-02 | 16:00 | 18:00 |
-| 2026-11-02 | 18:00 | 20:00 |
-
-Questi quattro orari sono stati inseriti nella tabella `public.availability_slots` e verificati con una query SQL. Non sono orari settimanali e non vanno copiati automaticamente ai lunedì successivi.
-
-La tabella contiene quattro record con:
-- `slot_date = 2026-11-02`
-- `starts_at = 10:30:00, 14:00:00, 16:00:00, 18:00:00`
-
-La durata effettiva è presa dal servizio scelto (attualmente due ore).
+Al 18 dicembre 2026 la tabella `public.availability_slots` contiene **100 orari per 32 date**, dal 2 novembre al 31 dicembre 2026, nel fuso `Europe/Rome`. Il passaggio dal vecchio nome `special_slots` a `availability_slots` è stato eseguito rinominando la tabella, conservando tutti i record, gli UUID, RLS e i vincoli. Gli orari sono normali disponibilità prenotabili per le rispettive date e si sommano alle fasce settimanali.
 
 ---
 
@@ -132,7 +117,8 @@ RLS è attivo sulle tabelle. Il frontend non deve leggere direttamente i dati pe
 
 Nel repository esistono:
 - `supabase/migrations/001_booking_schema.sql`
-- `supabase/migrations/002_special_date_slots.sql` (storica, crea il vecchio nome)\n- `supabase/migrations/003_unify_availability_slots.sql` (rinomina la tabella in `availability_slots`)
+- `supabase/migrations/002_special_date_slots.sql` (storica, crea il vecchio nome)
+- `supabase/migrations/003_unify_availability_slots.sql` (rinomina la tabella in `availability_slots`)
 
 La migrazione 002 documenta la creazione storica della tabella `special_slots`; la migrazione 003 la rinomina in `availability_slots` senza perdere dati. La 001 è una versione iniziale/template dello schema e contiene alcuni nomi di tabelle/colonne precedenti (ad esempio `opening_hours` e `calendar_blocks`) che **non corrispondono esattamente allo schema attualmente introspezionato in produzione** (`business_hours`, `blocked_dates`, `maximum_booking_days`, `minimum_advance_hours`). Non rieseguire la 001 alla cieca e non presumere che sia una fotografia fedele del database live. Prima di ogni migrazione confrontare sempre lo schema Supabase effettivo.
 
@@ -352,4 +338,4 @@ Fine del manuale. In caso di dubbio, non indovinare: controllare il codice live 
 
 
 21. Il 18 dicembre 2026 la tabella `special_slots` è stata rinominata `availability_slots` tramite migrazione `003_unify_availability_slots.sql`; i 100 record su 32 date sono stati conservati. La Edge Function versione 22 unisce le disponibilità per data agli slot generati dagli orari settimanali, senza categorie o precedenze.
-22. La Edge Function versione 22 inserisce temporaneamente la prenotazione come `pending`, crea/sincronizza l'evento Google Calendar e porta lo stato a `confirmed` solo dopo risposta positiva. Se il bridge non è configurato o fallisce, annulla la richiesta e restituisce errore. Il repository è stato riallineato al codice live e l'OpenAPI usa `/owner/availability-slots`.\n
+22. La Edge Function versione 22 inserisce temporaneamente la prenotazione come `pending`, crea/sincronizza l'evento Google Calendar e porta lo stato a `confirmed` solo dopo risposta positiva. Se il bridge non è configurato o fallisce, annulla la richiesta e restituisce errore. Il repository è stato riallineato al codice live e l'OpenAPI usa `/owner/availability-slots`.
