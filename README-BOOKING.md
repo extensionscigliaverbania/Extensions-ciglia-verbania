@@ -27,7 +27,7 @@ https://supabase.com/dashboard/project/lcfdshnpsgaaqmyupzcy/editor
 
 ## Disponibilità e calendario
 - `business_hours` contiene gli orari settimanali ricorrenti.
-- `special_slots` contiene le disponibilità per date specifiche e prevale sugli orari ricorrenti.
+- `availability_slots` contiene ulteriori orari disponibili per date specifiche; si sommano agli orari settimanali, senza sostituirli.
 - Gli appuntamenti `pending` e `confirmed` occupano la disponibilità.
 - Le date bloccate sono gestite tramite `blocked_dates`.
 - Le impostazioni sono in `booking_settings`.
@@ -55,13 +55,13 @@ Il bridge è versionato in `google-apps-script/Code.gs`. Per attivarlo:
 5. Nel dashboard Supabase del progetto, aprire **Edge Functions → Secrets** e impostare:
    - `GOOGLE_APPS_SCRIPT_URL` = URL `/exec` appena copiato.
    - `GOOGLE_APPS_SCRIPT_TOKEN` = lo stesso token impostato in Script Properties.
-6. Dopo aver salvato i secret, inviare una nuova prenotazione di prova dal sito. Deve apparire nel calendario dedicato con titolo `IN ATTESA`. Quando la titolare la conferma, lo stesso evento viene aggiornato a `CONFERMATO`; se la annulla, l'evento viene eliminato.
+6. Dopo aver salvato i secret, inviare una nuova prenotazione di prova dal sito. Deve apparire nel calendario dedicato già come evento `CONFERMATO`, perché la prenotazione viene confermata automaticamente solo dopo la sincronizzazione riuscita.
 
 Il bridge effettua upsert usando l'ID prenotazione, quindi conferme e aggiornamenti modificano l'evento esistente invece di crearne uno duplicato. Le prenotazioni dal sito vengono create come confermate solo quando la sincronizzazione con Google Calendar riesce. La stessa prenotazione viene aggiornata in caso di modifica e cancellata dal calendario in caso di annullamento.
 
 **Importante:** la parte server-side della Edge Function contiene già la chiamata al bridge, ma la sincronizzazione resta inattiva finché i due secret non sono configurati. Non inserire mai il token in GitHub o nel codice del sito. Se si cambia il codice Apps Script dopo la prima distribuzione, creare una nuova versione della distribuzione Web App.
 
-## Cronologia e manutenzione
+## Comportamento di conferma\n- La richiesta viene inserita temporaneamente come `pending` per riservare lo slot durante l'operazione.\n- La Edge Function tenta la creazione dell'evento Google Calendar. Se la sincronizzazione riesce, aggiorna l'appuntamento a `confirmed` e restituisce `Prenotazione confermata.`\n- Se i secret Google Calendar mancano o il bridge fallisce, l'appuntamento viene portato a `cancelled` e il sito restituisce un errore HTTP 502: non viene mostrata una conferma al cliente.\n- Le operazioni private di conferma/annullamento aggiornano anche Google Calendar; in caso di errore di sincronizzazione lo stato precedente viene ripristinato.\n\n## Cronologia e manutenzione
 - Le prenotazioni pubbliche diventano `confirmed` solo dopo la risposta positiva di Google Calendar.
 - Nessun DM Instagram automatico.
 - Il sorgente della Edge Function deve restare versionato in `supabase/functions/booking-api/index.ts`. Prima di ogni deploy, confrontarlo con la versione attiva su Supabase e riallineare il repository dopo il deploy.
