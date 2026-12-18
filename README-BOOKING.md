@@ -9,6 +9,7 @@
 - URL Supabase: `https://lcfdshnpsgaaqmyupzcy.supabase.co`.
 - Edge Function: `booking-api`.
 - Base URL API: `https://lcfdshnpsgaaqmyupzcy.supabase.co/functions/v1/booking-api`.
+- Versione live verificata il 18 dicembre 2026: `22`.
 - Fuso orario: `Europe/Rome`.
 
 ## Servizi e prezzi
