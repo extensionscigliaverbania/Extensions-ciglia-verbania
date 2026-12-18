@@ -57,20 +57,20 @@ Nota: le regole 02 e 09 sono entrambe intenzionali. La 02 definisce la penale pe
 - La Edge Function `booking-api` imposta lo stato su `confirmed`.
 - L'evento Google Calendar viene creato con titolo `CONFERMATO · [nome] · [trattamento]`.
 - La prenotazione viene considerata confermata solo se la sincronizzazione con Google Calendar riesce.
-- Se la sincronizzazione fallisce, lo stato viene riportato a `pending`, la funzione risponde con HTTP 502 e mostra il messaggio: “Non è stato possibile confermare l’appuntamento sul calendario. Riprova tra poco.”
+- Se la sincronizzazione fallisce, l'appuntamento viene portato a `cancelled`, la funzione risponde con HTTP 502 e il sito mostra un errore: “Non è stato possibile salvare l’appuntamento su Google Calendar. La prenotazione non è confermata. Riprova tra poco.”
 - Messaggio di successo sul sito:
   “Il tuo appuntamento è stato confermato. Ti aspetto in Via Repubblica 7/8 a Trobaso🏡
   Scrivimi sulla pagina @extensionscigliaverbania quando ci sei 🩷”
 - Le prenotazioni precedenti non sono state modificate dalla modifica alla conferma automatica. Al controllo precedente risultavano ancora 2 vecchie prenotazioni `pending`.
 
-## Orari speciali
-- Gli orari extra vengono salvati nella tabella Supabase `public.special_slots`.
+## Disponibilità per data
+- Gli orari aggiunti per una data sono normali disponibilità prenotabili e vengono salvati in `public.availability_slots`. Si sommano agli orari settimanali, senza sostituirli.
 - È stato aggiunto e verificato un orario speciale per venerdì 20 novembre 2026 alle 16:00.
 - Riga inserita: `slot_date = 2026-11-20`, `starts_at = 16:00:00`.
 - ID della riga: `1b9e2618-a4a1-4f80-bafd-51c1112a195e`.
 - Prima dell'inserimento è stato verificato che non ci fossero appuntamenti sovrapposti nel database né eventi sovrapposti nel calendario Google collegato.
 - La riga è stata verificata nuovamente dopo l'inserimento.
-- Per aggiungere altri orari speciali, usare la tabella `public.special_slots`, dopo aver controllato eventuali sovrapposizioni con appuntamenti e calendario. Non creare una prenotazione cliente per rappresentare uno slot libero.
+- Per aggiungere altri orari per una data, usare `public.availability_slots`, dopo aver controllato eventuali sovrapposizioni con appuntamenti e calendario. Non creare una prenotazione cliente per rappresentare uno slot libero.
 
 ## Pagina prodotti / cura ciglia
 - File: `sciampi.html`.
@@ -83,9 +83,9 @@ Nota: le regole 02 e 09 sono entrambe intenzionali. La 02 definisce la penale pe
 ## Backend, database e integrazioni
 - Progetto Supabase ref: `lcfdshnpsgaaqmyupzcy`.
 - URL Supabase: https://lcfdshnpsgaaqmyupzcy.supabase.co
-- Edge Function: `booking-api`, versione attiva verificata: 11.
+- Edge Function: `booking-api`, versione attiva verificata il 18 dicembre 2026: 22.
 - Tabella appuntamenti: `public.appointments`.
-- Tabella orari speciali: `public.special_slots`.
+- Tabella disponibilità per data: `public.availability_slots` (100 righe su 32 date, dal 2 novembre al 31 dicembre 2026).
 - Calendario Google: “Prenotazioni extensions 🩷”.
 - Fuso orario calendario: `Europe/Rome`.
 - ID calendario: `9423ee2eb38a3e279cecd6aa89960d4c2556b192de63a3505dd8b1788e0e0099@group.calendar.google.com`.
@@ -118,6 +118,6 @@ Nota: le regole 02 e 09 sono entrambe intenzionali. La 02 definisce la penale pe
 1. Leggere questo documento.
 2. Recuperare da GitHub la versione attuale del file da modificare.
 3. Per modifiche alla prenotazione, controllare anche la Edge Function `booking-api` e preservare gli ID e il flusso esistente.
-4. Per modifiche al database, verificare prima lo stato attuale di appuntamenti e orari speciali.
+4. Per modifiche al database, verificare prima lo stato attuale di appuntamenti e disponibilità per data.
 5. Apportare una modifica per volta, pubblicarla e verificare il risultato.
 6. Aggiornare questo documento dopo ogni nuova modifica significativa, indicando cosa è cambiato, dove è stato salvato e il commit o ID risultante.
