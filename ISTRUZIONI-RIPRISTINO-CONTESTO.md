@@ -13,7 +13,7 @@ Questo documento è il manuale di continuità del progetto. Se l'assistente perd
 4. **Repository sorgente:** `W0lW/varese-sites`, branch `feat/extensions-ciglia-verbania`, cartella `custom-pages/extensions-ciglia-verbania/`. È il progetto sorgente da cui è stato derivato il sito. **Non modificarlo.**
 5. **Non esporre segreti:** mai mettere nei file, nel frontend o nei messaggi la Supabase service-role key o la chiave privata del proprietario. La chiave publishable Supabase è destinata al frontend e non equivale alla service-role key.
 6. **Non inventare gli orari:** se la titolare non specifica se un orario vale una sola data o si ripete ogni settimana, chiedere una sola conferma prima di salvarlo.
-7. **Non trasformare disponibilità occasionali in orari ricorrenti.** Per una data precisa usare `special_slots`; per fasce settimanali usare `business_hours`.
+7. **Non trasformare disponibilità occasionali in orari ricorrenti.** Per una data precisa usare `availability_slots`; per fasce settimanali usare `business_hours`.
 8. **Non dire che una modifica è online finché non è verificata.** Dopo ogni commit controllare GitHub Actions e, per le modifiche al database/API, controllare anche Supabase.
 9. **Le richieste di appuntamento pubbliche sono pending.** Non dichiararle confermate: la risposta API attuale dice che la richiesta è in attesa di conferma.
 10. Prima di interventi Supabase, leggere la skill Supabase disponibile nell'ambiente ChatGPT: `skills://plugins/supabase/supabase/skill.md`. Per SQL/schema consultare anche `supabase-postgres-best-practices`.
@@ -77,7 +77,7 @@ I prezzi sono salvati in centesimi (`price_cents`). La durata è `duration_minut
 
 ## 5. Disponibilità già inserite
 
-È stata registrata una disponibilità eccezionale, **solo per lunedì 2 novembre 2026**, nel fuso `Europe/Rome`:
+È stata registrata una disponibilità per una data, **solo per lunedì 2 novembre 2026**, nel fuso `Europe/Rome`:
 
 | Data | Inizio | Fine prevista |
 |---|---:|---:|
@@ -86,7 +86,7 @@ I prezzi sono salvati in centesimi (`price_cents`). La durata è `duration_minut
 | 2026-11-02 | 16:00 | 18:00 |
 | 2026-11-02 | 18:00 | 20:00 |
 
-Questi quattro orari sono stati inseriti nella tabella `public.special_slots` e verificati con una query SQL. Non sono orari settimanali e non vanno copiati automaticamente ai lunedì successivi.
+Questi quattro orari sono stati inseriti nella tabella `public.availability_slots` e verificati con una query SQL. Non sono orari settimanali e non vanno copiati automaticamente ai lunedì successivi.
 
 La tabella contiene quattro record con:
 - `slot_date = 2026-11-02`
@@ -108,13 +108,13 @@ Campi: `id`, `weekday`, `opens_at`, `closes_at`, `is_active`. Attualmente è vuo
 
 Questa tabella rappresenta **fasce continue**, non singoli orari di appuntamento. Il backend genera inizi appuntamento ogni `slot_interval_minutes` minuti dentro la fascia, finché l'appuntamento completo rientra nell'orario di chiusura. Non inserire una fascia ampia solo per rappresentare quattro orari discreti, altrimenti comparirebbero molti orari intermedi.
 
-### `special_slots`
+### `availability_slots`
 Campi: `id`, `slot_date`, `starts_at`, `created_at`. Contiene le disponibilità per date specifiche. È stata aggiunta con la migrazione `002_special_date_slots.sql`. La tabella ha RLS attivo; le operazioni passano dalla Edge Function con privilegi server-side.
 
-Quando per una data esistono righe in `special_slots`, l'API usa quegli orari specifici e non genera gli orari dalla fascia settimanale per quella data. Per date senza righe speciali usa invece `business_hours`.
+Gli orari in `availability_slots` sono disponibilità normali per la data indicata. L'API li unisce agli slot generati da `business_hours`: non sostituiscono e non disattivano le fasce settimanali. Gli orari duplicati vengono deduplicati.
 
 ### `appointments`
-Campi principali attuali: `id`, `service_id`, `customer_name`, `customer_instagram`, `customer_phone`, `customer_notes`, `starts_at`, `ends_at`, `status`, `source`, `created_at`, `updated_at`. La colonna `customer_instagram` è stata aggiunta con migrazione incrementale ed è di tipo text nullable. **Il vecchio campo email non è più usato dal nuovo modulo e il frontend non richiede l'email.** Verificare sempre lo schema live prima di assumere che eventuali colonne legacy siano state eliminate. Stati enum: `pending`, `confirmed`, `cancelled`. Le richieste dal sito vengono create come `pending`; gli appuntamenti pending e confirmed occupano lo slot e impediscono sovrapposizioni.
+Campi principali attuali: `id`, `service_id`, `customer_name`, `customer_instagram`, `customer_phone`, `customer_notes`, `starts_at`, `ends_at`, `status`, `source`, `created_at`, `updated_at`. La colonna `customer_instagram` è stata aggiunta con migrazione incrementale ed è di tipo text nullable. **Il vecchio campo email non è più usato dal nuovo modulo e il frontend non richiede l'email.** Verificare sempre lo schema live prima di assumere che eventuali colonne legacy siano state eliminate. Stati enum: `pending`, `confirmed`, `cancelled`. Durante la sincronizzazione la richiesta viene inserita temporaneamente come `pending`; dopo la sincronizzazione Google Calendar riuscita passa a `confirmed`. Se la sincronizzazione fallisce, passa a `cancelled`. Gli appuntamenti pending e confirmed occupano lo slot e impediscono sovrapposizioni.
 
 ### `blocked_dates`
 Campi: `id`, `starts_at`, `ends_at`, `reason`, `created_at`. Contiene intervalli non prenotabili inseriti dalla titolare.
@@ -134,7 +134,7 @@ Nel repository esistono:
 - `supabase/migrations/001_booking_schema.sql`
 - `supabase/migrations/002_special_date_slots.sql`
 
-La migrazione 002 documenta la tabella `special_slots` e i quattro orari del 2 novembre. La 001 è una versione iniziale/template dello schema e contiene alcuni nomi di tabelle/colonne precedenti (ad esempio `opening_hours` e `calendar_blocks`) che **non corrispondono esattamente allo schema attualmente introspezionato in produzione** (`business_hours`, `blocked_dates`, `maximum_booking_days`, `minimum_advance_hours`). Non rieseguire la 001 alla cieca e non presumere che sia una fotografia fedele del database live. Prima di ogni migrazione confrontare sempre lo schema Supabase effettivo.
+La migrazione 002 documenta la tabella `availability_slots` e i quattro orari del 2 novembre. La 001 è una versione iniziale/template dello schema e contiene alcuni nomi di tabelle/colonne precedenti (ad esempio `opening_hours` e `calendar_blocks`) che **non corrispondono esattamente allo schema attualmente introspezionato in produzione** (`business_hours`, `blocked_dates`, `maximum_booking_days`, `minimum_advance_hours`). Non rieseguire la 001 alla cieca e non presumere che sia una fotografia fedele del database live. Prima di ogni migrazione confrontare sempre lo schema Supabase effettivo.
 
 ---
 
@@ -143,7 +143,7 @@ La migrazione 002 documenta la tabella `special_slots` e i quattro orari del 2 n
 Codice sorgente nel repository: `supabase/functions/booking-api/index.ts`.
 La funzione è distribuita nel progetto Supabase `lcfdshnpsgaaqmyupzcy`, con `verify_jwt = false`. La funzione gestisce CORS, validazione, richieste pubbliche e percorsi privati protetti da chiave dedicata.
 
-**Stato distribuzione noto al 31 ottobre 2026: versione 5 attiva.** La versione 5 include il supporto al nickname Instagram e la selezione del campo nel riepilogo appuntamenti del proprietario. Prima di altri deploy controllare la versione effettivamente attiva.
+**Stato distribuzione live verificato il 18 dicembre 2026: versione 22 attiva.** La versione 5 include il supporto al nickname Instagram e la selezione del campo nel riepilogo appuntamenti del proprietario. Prima di altri deploy controllare la versione effettivamente attiva.
 
 Variabili ambiente lette dal codice:
 - `SUPABASE_URL`
@@ -168,14 +168,14 @@ Il modulo pubblico attuale raccoglie:
 
 Il payload invia `customer_name`, `customer_instagram`, `customer_notes`, `service_id` e orario richiesto. Non invia `customer_email`. Il backend valida l'handle Instagram (lunghezza 1-40, caratteri alfanumerici, punto e underscore, con eventuale `@` iniziale rimosso) e salva i dati nella tabella `appointments`.
 
-La risposta al cliente è: **“Richiesta ricevuta, in attesa di conferma.”**
+La risposta positiva al cliente è: **“Prenotazione confermata.”** La conferma arriva solo dopo la sincronizzazione riuscita con Google Calendar.
 
 **Non inviare messaggi automatici su Instagram.** La titolare ha richiesto esplicitamente di non inviare messaggi di conferma automatici. Non aggiungere DM automatici, link Instagram automatici o integrazioni di messaggistica senza una nuova richiesta esplicita.
 
 Il calcolo disponibilità:
 1. verifica che il servizio sia attivo;
 2. determina il giorno nel fuso Europe/Rome;
-3. legge orari settimanali e orari speciali per la data;
+3. legge le fasce settimanali e gli orari aggiuntivi della data, unendoli senza sostituirli;
 4. legge appuntamenti pending/confirmed e blocchi che si sovrappongono;
 5. applica durata del trattamento, intervallo slot, anticipo minimo e orizzonte massimo;
 6. esclude gli slot che collidono con appuntamenti o blocchi.
@@ -191,9 +191,9 @@ Tutti richiedono header `x-owner-api-key`, confrontato con il secret server-side
 - `DELETE /owner/hours?id=<uuid>`: elimina una fascia.
 - `GET /owner/appointments?from=YYYY-MM-DD&to=YYYY-MM-DD`: legge appuntamenti nell'intervallo.
 - `POST /owner/blocks`: aggiunge un blocco con `starts_at`, `ends_at`, facoltativo `reason`.
-- `GET /owner/special-slots?from=YYYY-MM-DD&to=YYYY-MM-DD`: legge disponibilità eccezionali.
-- `POST /owner/special-slots`: aggiunge una disponibilità con JSON `{"slot_date":"2026-11-02","starts_at":"10:30"}`.
-- `DELETE /owner/special-slots?id=<uuid>`: rimuove una disponibilità speciale.
+- `GET /owner/availability-slots?from=YYYY-MM-DD&to=YYYY-MM-DD`: legge disponibilità per date specifiche.
+- `POST /owner/availability-slots`: aggiunge una disponibilità con JSON `{"slot_date":"2026-11-02","starts_at":"10:30"}`.
+- `DELETE /owner/availability-slots?id=<uuid>`: rimuove una disponibilità specifica.
 
 Le modifiche al calendario inviano un broadcast Supabase Realtime sul canale `calendar`, evento `calendar_changed`.
 
@@ -206,7 +206,7 @@ Per completare il collegamento:
 2. configurarla come secret `OWNER_ACTION_API_KEY` in Supabase;
 3. configurare la stessa chiave come autenticazione API del Custom GPT, header `x-owner-api-key`;
 4. importare `openapi/gpt-actions.yaml` nelle Actions del GPT;
-5. provare lettura e inserimento di un orario speciale e verificare la risposta;
+5. provare lettura e inserimento di un orario per data e verificare la risposta;
 6. non scrivere la chiave nel repository o nel browser.
 
 Non è stato verificato che `OWNER_ACTION_API_KEY` sia già configurata. Non affermare che il GPT personalizzato è già collegato o può modificare il calendario finché i passaggi sopra non sono completati e testati.
@@ -234,14 +234,14 @@ Qui si possono consultare i dati delle richieste, inclusi nome, nickname Instagr
 Chiedere: “Questo orario vale solo per la prossima data oppure si ripete ogni settimana?” Non salvare finché non è chiaro.
 
 ### Se è una sola data
-Usare `POST /owner/special-slots` (se l'autenticazione GPT è stata completata) oppure operare sul database con gli strumenti Supabase autorizzati. Campi:
+Usare `POST /owner/availability-slots` (se l'autenticazione GPT è stata completata) oppure operare sul database con gli strumenti Supabase autorizzati. Campi:
 - `slot_date`: data ISO `YYYY-MM-DD`;
 - `starts_at`: ora locale `HH:MM`.
 
 Prima verificare la data esatta. Per più orari nella stessa data inserire una riga per ogni orario. Non inserire automaticamente la stessa disponibilità per le settimane successive.
 
 ### Se è ricorrente ogni settimana
-Usare `POST /owner/hours` per una fascia continua. Attenzione: gli slot vengono generati ogni 15 minuti e la durata di ogni servizio è attualmente due ore. Se la titolare fornisce solo orari di inizio discreti ricorrenti (per esempio 10:30, 14:00, 16:00, 18:00) e non una fascia continua, non forzare il modello `business_hours`: occorre estendere il modello per slot settimanali discreti, in modo analogo a `special_slots` ma con weekday.
+Usare `POST /owner/hours` per una fascia continua. Attenzione: gli slot vengono generati ogni 15 minuti e la durata di ogni servizio è attualmente due ore. Se la titolare fornisce solo orari di inizio discreti ricorrenti (per esempio 10:30, 14:00, 16:00, 18:00) e non una fascia continua, non forzare il modello `business_hours`: occorre estendere il modello per slot settimanali discreti, in modo analogo a `availability_slots` ma con weekday.
 
 ### Controlli dopo ogni modifica
 - rileggere le righe inserite dal database/API;
@@ -259,7 +259,7 @@ Prima leggere l'ID esatto della riga e la data/ora interessata. Cancellare solo 
 
 - Non esporre service-role key, owner key o dati personali.
 - La chiave publishable nel browser è pubblica per definizione; non usarla per operazioni privilegiate.
-- Le richieste pubbliche non sono confermate automaticamente.
+- Le prenotazioni pubbliche sono confermate automaticamente solo dopo la sincronizzazione riuscita con Google Calendar.
 - Non inviare DM o conferme automatiche Instagram: non richiesti e attualmente esplicitamente esclusi.
 - Prima di considerare il sistema pronto per un uso commerciale completo, completare informativa privacy/consenso, retention e cancellazione dati, rate limiting/anti-abuso e test end-to-end.
 - Le tabelle sensibili non devono ricevere policy anon che consentano accesso ai dati cliente.
@@ -283,11 +283,11 @@ Questa è la sequenza ricostruita dalla conversazione e dai file attualmente pre
 8. Distribuita la Edge Function `booking-api` con `verify_jwt=false`; la funzione gestisce internamente l'autorizzazione delle rotte titolare tramite `x-owner-api-key`.
 9. Predisposto il canale broadcast Realtime `calendar` / `calendar_changed` per aggiornare il calendario quando cambiano disponibilità, blocchi o appuntamenti.
 10. Creato il documento OpenAPI `openapi/gpt-actions.yaml` per le Actions del Custom GPT, comprendente endpoint pubblici e privati.
-11. Esteso il modello per disponibilità singole per data: creata la tabella `special_slots`, con RLS, indice per data/orario e vincolo di unicità su `(slot_date, starts_at)`.
-12. Aggiornata la funzione `booking-api` per leggere `special_slots` e usare gli orari speciali come candidati esclusivi per la data se presenti; aggiunti endpoint privati GET/POST/DELETE per gestirli.
-13. Aggiornata l'OpenAPI per esporre le operazioni su `/owner/special-slots`.
+11. Esteso il modello per disponibilità singole per data: creata la tabella `availability_slots`, con RLS, indice per data/orario e vincolo di unicità su `(slot_date, starts_at)`.
+12. Aggiornata la funzione `booking-api` per leggere `availability_slots` e usare gli disponibilità per data come candidati esclusivi per la data se presenti; aggiunti endpoint privati GET/POST/DELETE per gestirli.
+13. Aggiornata l'OpenAPI per esporre le operazioni su `/owner/availability-slots`.
 14. Registrate e verificate in Supabase le quattro disponibilità del 2 novembre 2026: 10:30, 14:00, 16:00, 18:00.
-15. Aggiornati `README-BOOKING.md` e questo manuale per documentare il funzionamento e la disponibilità speciale.
+15. Aggiornati `README-BOOKING.md` e questo manuale per documentare il funzionamento e la disponibilità specifica.
 16. Il workflow GitHub Actions `41147219267` ha completato build e deploy con esito `success` dopo gli aggiornamenti precedenti.
 17. Risolto un bug backend `TypeError: URL is not a constructor` causato da shadowing del costruttore nativo `URL`; la versione 4 di `booking-api` aveva risposto HTTP 200 sulle rotte pubbliche di servizi/disponibilità.
 18. Su richiesta della titolare, rimosso il campo email dal modulo di prenotazione e aggiunto il campo obbligatorio `Nickname Instagram`; il campo note è stato rinominato `Note aggiuntive (facoltative)`.
