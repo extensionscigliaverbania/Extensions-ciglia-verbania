@@ -46,10 +46,10 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         "200": { description: Fascia rimossa }
-  /owner/special-slots:
+  /owner/availability-slots:
     get:
-      operationId: listSpecialAvailability
-      summary: Legge le disponibilità eccezionali per date specifiche
+      operationId: listDateAvailability
+      summary: Legge gli orari disponibili aggiunti per date specifiche
       security:
         - OwnerApiKey: []
       parameters:
@@ -64,9 +64,9 @@ paths:
       responses:
         "200": { description: Slot specifici configurati }
     post:
-      operationId: addSpecialAvailability
-      summary: Aggiunge un orario disponibile solo per la data indicata
-      description: Usare quando la titolare comunica disponibilità per una singola data. L'orario è l'inizio dell'appuntamento e la durata viene presa dal trattamento.
+      operationId: addDateAvailability
+      summary: Aggiunge un normale orario disponibile per la data indicata, in aggiunta alle fasce settimanali
+      description: Usare quando la titolare comunica disponibilità per una singola data. L'orario è l'inizio dell'appuntamento e la durata viene presa dal trattamento. La disponibilità si somma agli orari settimanali.
       security:
         - OwnerApiKey: []
       requestBody:
@@ -82,7 +82,7 @@ paths:
       responses:
         "201": { description: Disponibilità aggiunta }
     delete:
-      operationId: removeSpecialAvailability
+      operationId: removeDateAvailability
       summary: Rimuove una disponibilità specifica tramite ID
       security:
         - OwnerApiKey: []
@@ -163,15 +163,15 @@ paths:
           application/json:
             schema:
               type: object
-              required: [service_id, starts_at, customer_name, customer_email]
+              required: [service_id, starts_at, customer_name, customer_instagram]
               properties:
                 service_id: { type: string, format: uuid }
                 starts_at: { type: string, format: date-time }
                 customer_name: { type: string, minLength: 2, maxLength: 120 }
-                customer_email: { type: string, format: email }
+                customer_instagram: { type: string, minLength: 1, maxLength: 40 }
                 notes: { type: string, maxLength: 1000 }
       responses:
-        "201": { description: Richiesta inserita in attesa di conferma }
+        "201": { description: Prenotazione confermata dopo sincronizzazione Google Calendar riuscita }
         "409": { description: Orario non più disponibile }
 components:
   securitySchemes:
