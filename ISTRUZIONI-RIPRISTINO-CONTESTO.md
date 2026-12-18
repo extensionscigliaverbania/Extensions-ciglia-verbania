@@ -15,7 +15,7 @@ Questo documento è il manuale di continuità del progetto. Se l'assistente perd
 6. **Non inventare gli orari:** se la titolare non specifica se un orario vale una sola data o si ripete ogni settimana, chiedere una sola conferma prima di salvarlo.
 7. **Non trasformare disponibilità occasionali in orari ricorrenti.** Per una data precisa usare `availability_slots`; per fasce settimanali usare `business_hours`.
 8. **Non dire che una modifica è online finché non è verificata.** Dopo ogni commit controllare GitHub Actions e, per le modifiche al database/API, controllare anche Supabase.
-9. **Le richieste di appuntamento pubbliche sono pending.** Non dichiararle confermate: la risposta API attuale dice che la richiesta è in attesa di conferma.
+9. **Le prenotazioni pubbliche vengono confermate automaticamente solo dopo la sincronizzazione Google Calendar riuscita.** La richiesta resta `pending` soltanto durante l'operazione; in caso di errore viene annullata e il sito mostra un errore.
 10. Prima di interventi Supabase, leggere la skill Supabase disponibile nell'ambiente ChatGPT: `skills://plugins/supabase/supabase/skill.md`. Per SQL/schema consultare anche `supabase-postgres-best-practices`.
 
 ---
@@ -109,7 +109,7 @@ Campi: `id`, `weekday`, `opens_at`, `closes_at`, `is_active`. Attualmente è vuo
 Questa tabella rappresenta **fasce continue**, non singoli orari di appuntamento. Il backend genera inizi appuntamento ogni `slot_interval_minutes` minuti dentro la fascia, finché l'appuntamento completo rientra nell'orario di chiusura. Non inserire una fascia ampia solo per rappresentare quattro orari discreti, altrimenti comparirebbero molti orari intermedi.
 
 ### `availability_slots`
-Campi: `id`, `slot_date`, `starts_at`, `created_at`. Contiene le disponibilità per date specifiche. È stata aggiunta con la migrazione `002_special_date_slots.sql`. La tabella ha RLS attivo; le operazioni passano dalla Edge Function con privilegi server-side.
+Campi: `id`, `slot_date`, `starts_at`, `created_at`. Contiene normali disponibilità prenotabili per date specifiche. È stata rinominata con la migrazione `003_unify_availability_slots.sql`, che conserva i 100 record già presenti. La tabella ha RLS attivo; le operazioni passano dalla Edge Function con privilegi server-side.
 
 Gli orari in `availability_slots` sono disponibilità normali per la data indicata. L'API li unisce agli slot generati da `business_hours`: non sostituiscono e non disattivano le fasce settimanali. Gli orari duplicati vengono deduplicati.
 
@@ -132,9 +132,9 @@ RLS è attivo sulle tabelle. Il frontend non deve leggere direttamente i dati pe
 
 Nel repository esistono:
 - `supabase/migrations/001_booking_schema.sql`
-- `supabase/migrations/002_special_date_slots.sql`
+- `supabase/migrations/002_special_date_slots.sql` (storica, crea il vecchio nome)\n- `supabase/migrations/003_unify_availability_slots.sql` (rinomina la tabella in `availability_slots`)
 
-La migrazione 002 documenta la tabella `availability_slots` e i quattro orari del 2 novembre. La 001 è una versione iniziale/template dello schema e contiene alcuni nomi di tabelle/colonne precedenti (ad esempio `opening_hours` e `calendar_blocks`) che **non corrispondono esattamente allo schema attualmente introspezionato in produzione** (`business_hours`, `blocked_dates`, `maximum_booking_days`, `minimum_advance_hours`). Non rieseguire la 001 alla cieca e non presumere che sia una fotografia fedele del database live. Prima di ogni migrazione confrontare sempre lo schema Supabase effettivo.
+La migrazione 002 documenta la creazione storica della tabella `special_slots`; la migrazione 003 la rinomina in `availability_slots` senza perdere dati. La 001 è una versione iniziale/template dello schema e contiene alcuni nomi di tabelle/colonne precedenti (ad esempio `opening_hours` e `calendar_blocks`) che **non corrispondono esattamente allo schema attualmente introspezionato in produzione** (`business_hours`, `blocked_dates`, `maximum_booking_days`, `minimum_advance_hours`). Non rieseguire la 001 alla cieca e non presumere che sia una fotografia fedele del database live. Prima di ogni migrazione confrontare sempre lo schema Supabase effettivo.
 
 ---
 
@@ -143,7 +143,7 @@ La migrazione 002 documenta la tabella `availability_slots` e i quattro orari de
 Codice sorgente nel repository: `supabase/functions/booking-api/index.ts`.
 La funzione è distribuita nel progetto Supabase `lcfdshnpsgaaqmyupzcy`, con `verify_jwt = false`. La funzione gestisce CORS, validazione, richieste pubbliche e percorsi privati protetti da chiave dedicata.
 
-**Stato distribuzione live verificato il 18 dicembre 2026: versione 22 attiva.** La versione 5 include il supporto al nickname Instagram e la selezione del campo nel riepilogo appuntamenti del proprietario. Prima di altri deploy controllare la versione effettivamente attiva.
+**Stato distribuzione live verificato il 18 dicembre 2026: versione 22 attiva.** La versione 22 usa `availability_slots`, somma gli orari specifici per data alle fasce settimanali e conferma le prenotazioni dopo sincronizzazione Google Calendar riuscita. Prima di ogni deploy controllare la versione effettivamente attiva.
 
 Variabili ambiente lette dal codice:
 - `SUPABASE_URL`
@@ -159,7 +159,7 @@ Base URL + percorso:
 
 - `GET /public/services`: elenca servizi attivi.
 - `GET /public/availability?service_id=<uuid>&date=YYYY-MM-DD`: calcola gli slot liberi per il servizio e la data.
-- `POST /public/appointments`: crea una richiesta appuntamento pending.
+- `POST /public/appointments`: crea la richiesta, sincronizza Google Calendar e la conferma automaticamente solo se la sincronizzazione riesce; altrimenti annulla la richiesta e restituisce errore.
 
 Il modulo pubblico attuale raccoglie:
 - nome e cognome (obbligatorio);
@@ -271,7 +271,7 @@ Prima leggere l'ID esatto della riga e la data/ora interessata. Cancellare solo 
 
 ## 11. Cronologia delle attività tecniche svolte
 
-Questa è la sequenza ricostruita dalla conversazione e dai file attualmente presenti:
+Questa è la sequenza ricostruita dalla conversazione e dai file attualmente presenti. Le voci più recenti prevalgono su quelle storiche: il comportamento live è quello descritto nella versione 22.
 
 1. Individuato il progetto sorgente nel repository `W0lW/varese-sites`, branch `feat/extensions-ciglia-verbania`, cartella `custom-pages/extensions-ciglia-verbania/`. La sorgente è stata lasciata intatta.
 2. Identificato il repository di destinazione `lolabigmama/Extensions-ciglia-verbania`, branch `main`, da usare per la pubblicazione indipendente su GitHub Pages.
@@ -292,7 +292,7 @@ Questa è la sequenza ricostruita dalla conversazione e dai file attualmente pre
 17. Risolto un bug backend `TypeError: URL is not a constructor` causato da shadowing del costruttore nativo `URL`; la versione 4 di `booking-api` aveva risposto HTTP 200 sulle rotte pubbliche di servizi/disponibilità.
 18. Su richiesta della titolare, rimosso il campo email dal modulo di prenotazione e aggiunto il campo obbligatorio `Nickname Instagram`; il campo note è stato rinominato `Note aggiuntive (facoltative)`.
 19. Aggiunta la colonna `customer_instagram` (text nullable) a `public.appointments` tramite migrazione incrementale; non è stata creato un nuovo progetto Supabase.
-20. Distribuita la versione 5 di `booking-api`: valida e salva `customer_instagram`, non richiede email e seleziona il nickname Instagram nel riepilogo proprietario. Non invia DM automatici.
+20. Distribuita la versione 5 di `booking-api`: valida e salva `customer_instagram`, non richiede email e seleziona il nickname Instagram nel riepilogo proprietario. Non invia DM automatici. (Voce storica, superata dalle versioni successive.)
 21. Aggiornato `README-BOOKING.md` per documentare i nuovi campi del modulo e l'assenza di messaggi automatici.
 22. Ultimi commit noti su `main`: `Aggiorna modulo prenotazioni senza email` e `Documenta i nuovi campi del modulo prenotazioni`. Il run GitHub Actions #25 (ID `41149304897`) risultava `waiting` all'ultimo controllo; il run #24 era stato cancellato dopo il push successivo. **Non dare per verificata la pubblicazione delle ultime modifiche finché non si ricontrolla il workflow #25 e il sito live.**
 23. Verificato nel file `index.html` sul branch `main` che il modulo include `customer_instagram`, non richiede `customer_email` e non contiene invio automatico DM/URL Instagram.
@@ -339,7 +339,7 @@ Fine del manuale. In caso di dubbio, non indovinare: controllare il codice live 
 - Calendario Google dedicato individuato nell'account collegato: titolo `Prenotazioni extensions 🩷`, fuso `Europe/Rome`. Non leggere né usare il calendario primario/personale.
 - La sincronizzazione automatica Google Calendar NON è ancora implementata. Il collegamento Google Calendar di ChatGPT non fornisce credenziali server-side al sito.
 - Prima di implementare la sincronizzazione serve un flusso OAuth Google per autorizzare il backend del sito al solo scope Calendar necessario, ottenere e conservare in modo sicuro il refresh token e configurare i relativi secret Supabase. Non inserire token, client secret o refresh token in GitHub o nel frontend.
-- Comportamento concordato: ogni nuova richiesta crea un evento sul solo calendario dedicato con titolo/stato IN ATTESA; la conferma aggiorna lo stesso evento; il rifiuto lo annulla/elimina dal calendario. Le operazioni devono essere idempotenti e conservare l'ID Google dell'evento nella riga appuntamento per aggiornare sempre l'evento corretto.
+- Comportamento concordato all'epoca (storico): ogni nuova richiesta creava un evento IN ATTESA e richiedeva conferma manuale. Questo flusso è stato superato dalla logica automatica descritta nella versione live 22.
 - La disponibilità pubblica deve continuare a dipendere dalle tabelle Supabase, non dalla lettura del calendario Google personale. Non importare eventi privati né usarli per bloccare gli slot.
 
 ### Procedura per mantenere GitHub e Supabase allineati
@@ -349,3 +349,4 @@ Fine del manuale. In caso di dubbio, non indovinare: controllare il codice live 
 4. Dopo il deploy verificare versione attiva, endpoint e comportamento; se si modifica solo il sorgente già distribuito, verificare che il file GitHub corrisponda al codice live.
 5. Non modificare Supabase direttamente senza riportare la stessa modifica nel repository. GitHub è il sorgente versionato; Supabase è l'ambiente esecutivo.
 6. Dopo ogni push verificare GitHub Actions e il sito pubblicato. Non dichiarare una modifica online prima della verifica.
+\n\n21. Il 18 dicembre 2026 la tabella `special_slots` è stata rinominata `availability_slots` tramite migrazione `003_unify_availability_slots.sql`; i 100 record su 32 date sono stati conservati. La Edge Function versione 22 unisce le disponibilità per data agli slot generati dagli orari settimanali, senza categorie o precedenze.\n22. La Edge Function versione 22 inserisce temporaneamente la prenotazione come `pending`, crea/sincronizza l'evento Google Calendar e porta lo stato a `confirmed` solo dopo risposta positiva. Se il bridge non è configurato o fallisce, annulla la richiesta e restituisce errore. Il repository è stato riallineato al codice live e l'OpenAPI usa `/owner/availability-slots`.\n
