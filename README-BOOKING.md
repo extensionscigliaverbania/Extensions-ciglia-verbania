@@ -61,7 +61,13 @@ Il bridge effettua upsert usando l'ID prenotazione, quindi conferme e aggiorname
 
 **Importante:** la parte server-side della Edge Function contiene già la chiamata al bridge, ma la sincronizzazione resta inattiva finché i due secret non sono configurati. Non inserire mai il token in GitHub o nel codice del sito. Se si cambia il codice Apps Script dopo la prima distribuzione, creare una nuova versione della distribuzione Web App.
 
-## Comportamento di conferma\n- La richiesta viene inserita temporaneamente come `pending` per riservare lo slot durante l'operazione.\n- La Edge Function tenta la creazione dell'evento Google Calendar. Se la sincronizzazione riesce, aggiorna l'appuntamento a `confirmed` e restituisce `Prenotazione confermata.`\n- Se i secret Google Calendar mancano o il bridge fallisce, l'appuntamento viene portato a `cancelled` e il sito restituisce un errore HTTP 502: non viene mostrata una conferma al cliente.\n- Le operazioni private di conferma/annullamento aggiornano anche Google Calendar; in caso di errore di sincronizzazione lo stato precedente viene ripristinato.\n\n## Cronologia e manutenzione
+## Comportamento di conferma
+- La richiesta viene inserita temporaneamente come `pending` per riservare lo slot durante l'operazione.
+- La Edge Function tenta la creazione dell'evento Google Calendar. Se la sincronizzazione riesce, aggiorna l'appuntamento a `confirmed` e restituisce `Prenotazione confermata.`
+- Se i secret Google Calendar mancano o il bridge fallisce, l'appuntamento viene portato a `cancelled` e il sito restituisce un errore HTTP 502: non viene mostrata una conferma al cliente.
+- Le operazioni private di conferma/annullamento aggiornano anche Google Calendar; in caso di errore di sincronizzazione lo stato precedente viene ripristinato.
+
+## Cronologia e manutenzione
 - Le prenotazioni pubbliche diventano `confirmed` solo dopo la risposta positiva di Google Calendar.
 - Nessun DM Instagram automatico.
 - Il sorgente della Edge Function deve restare versionato in `supabase/functions/booking-api/index.ts`. Prima di ogni deploy, confrontarlo con la versione attiva su Supabase e riallineare il repository dopo il deploy.
